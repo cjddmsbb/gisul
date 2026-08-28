@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>적정 기술 탐험대 - 실시간 퀴즈 & 대시보드</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Confetti Library -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" type="module"></script>
+
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #f0fdf4;
+        }
+        .pulse-subtle {
+            animation: pulse-border 2s infinite;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(16, 185, 129, 0.4); }
+            50% { border-color: rgba(16, 185, 129, 0.9); }
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 flex flex-col justify-between">
+
+    <!-- Top Header Navigation -->
+    <header class="bg-emerald-600 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="switchRole('select')">
+                <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                    <i class="fa-solid fa-lightbulb text-amber-300 text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-black text-xl tracking-tight leading-none">적정 기술 탐험대</h1>
+                    <span class="text-xs text-emerald-100 font-medium">따뜻한 기술로 만드는 세상을 향해</span>
+                </div>
+            </div>
+
+            <!-- Header Controls: BGM, Mode Switch, QR Code -->
+            <div class="flex items-center space-x-2">
+                <!-- BGM Toggle Button -->
+                <button id="bgm-toggle-btn" onclick="toggleBGM()" class="bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-xl text-sm font-semibold flex items-center space-x-2 transition border border-white/20">
+                    <i id="bgm-icon" class="fa-solid fa-music text-amber-300"></i>
+                    <span id="bgm-label" class="hidden sm:inline">배경음악 ON</span>
+                </button>
+
+                <!-- Teacher / Student Role Switcher -->
+                <button onclick="openRoleModal()" class="bg-amber-400 hover:bg-amber-500 text-slate-900 px-3 py-2 rounded-xl text-sm font-bold flex items-center space-x-2 transition shadow">
+                    <i class="fa-solid fa-user-gear"></i>
+                    <span id="current-role-tag">학생 모드</span>
+                </button>
+
+                <!-- QR Button -->
+                <button onclick="openQrModal()" class="bg-emerald-700 hover:bg-emerald-800 text-white p-2 sm:px-3 sm:py-2 rounded-xl text-sm font-semibold flex items-center space-x-2 transition shadow">
+                    <i class="fa-solid fa-qrcode text-lg"></i>
+                    <span class="hidden sm:inline">학생 QR</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dynamic Content Container -->
+    <main class="max-w-5xl mx-auto px-4 py-6 flex-grow w-full">
+
+        <!-- 1. STUDENT INTRO / LOGIN SCREEN -->
+        <div id="screen-student-welcome" class="bg-white rounded-3xl shadow-xl p-8 max-w-xl mx-auto text-center border border-emerald-100 mt-4">
+            <div class="inline-block p-5 bg-emerald-100 rounded-2xl text-emerald-600 mb-5 shadow-inner">
+                <i class="fa-solid fa-earth-americas text-6xl"></i>
+            </div>
+            <h2 class="text-2xl font-black text-slate-800 mb-2">적정 기술과 사회 발전</h2>
+            <p class="text-slate-600 text-sm mb-6 leading-relaxed">
+                지구촌 이웃들의 삶을 바꾸는 따뜻한 기술 이야기!<br>
+                이름이나 닉네임을 입력하고 퀴즈 탐험을 시작하세요.
+            </p>
+
+            <div class="space-y-4 mb-6 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">학생 이름 (또는 닉네임)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-4 top-3.5 text-slate-400"></i>
+                        <input type="text" id="student-name-input" placeholder="예: 김민수" class="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-xl focus:border-emerald-500 focus:bg-white outline-none font-semibold text-slate-800 transition">
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="startStudentQuiz()" class="w-full py-4 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-extrabold text-lg rounded-2xl shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5 flex items-center justify-center space-x-2">
+                <span>퀴즈 탐험 시작하기</span>
+                <i class="fa-solid fa-rocket"></i>
+            </button>
+        </div>
+
+        <!-- 2. STUDENT QUIZ INTERFACE SCREEN -->
+        <div id="screen-student-quiz" class="hidden max-w-2xl mx-auto space-y-6">
+            <!-- Student Header Info & Progress Bar -->
+            <div class="bg-white p-5 rounded-2xl shadow-md border border-emerald-100 space-y-3">
+                <div class="flex justify-between items-center text-sm font-bold">
+                    <span id="quiz-student-tag" class="text-emerald-700 flex items-center space-x-2">
+                        <i class="fa-solid fa-circle-user"></i>
+                        <span id="display-student-name">학생</span>
+                    </span>
+                    <span id="quiz-question-counter" class="text-amber-600 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">문제 1 / 10</span>
+                    <span id="quiz-score-tracker" class="text-slate-600">0점</span>
+                </div>
+                <!-- Progress Line -->
+                <div class="w-full bg-slate-100 h-3.5 rounded-full overflow-hidden p-0.5 border border-slate-200">
+                    <div id="quiz-progress-bar" class="bg-gradient-to-r from-emerald-400 to-emerald-600 h-full rounded-full w-0 transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Main Question Box -->
+            <div class="bg-white rounded-3xl shadow-xl p-6 sm:p-8 border border-emerald-100">
+                <div id="quiz-question-text" class="text-lg sm:text-xl font-bold text-slate-800 mb-6 leading-relaxed">
+                    <!-- Dynamic Question Text -->
+                </div>
+
+                <div id="quiz-options-container" class="space-y-3">
+                    <!-- Dynamic Answer Options -->
+                </div>
+
+                <!-- Explanation Box -->
+                <div id="quiz-explanation-box" class="hidden mt-6 p-5 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div id="quiz-result-badge" class="font-extrabold text-base mb-2 flex items-center space-x-2"></div>
+                    <p id="quiz-explanation-text" class="text-slate-600 text-sm leading-relaxed"></p>
+                </div>
+            </div>
+
+            <!-- Next Button -->
+            <div class="flex justify-end">
+                <button id="quiz-next-btn" onclick="goToNextQuestion()" class="hidden px-8 py-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-base rounded-2xl shadow-lg transition flex items-center space-x-3 transform hover:-translate-y-0.5">
+                    <span>다음 문제</span>
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. STUDENT FINISH SCREEN -->
+        <div id="screen-student-finish" class="hidden max-w-md mx-auto bg-white rounded-3xl shadow-2xl p-8 text-center border border-emerald-100 my-6">
+            <div class="inline-block p-5 bg-amber-100 rounded-full text-amber-500 mb-4 animate-bounce">
+                <i class="fa-solid fa-trophy text-5xl"></i>
+            </div>
+            <h2 class="text-2xl font-black text-slate-800 mb-1">탐험 완료!</h2>
+            <p class="text-slate-500 text-sm mb-6">적정 기술 퀴즈 챌린지를 성공적으로 마쳤습니다.</p>
+
+            <div class="bg-slate-50 rounded-2xl p-6 mb-6 border border-slate-200 inline-block w-full">
+                <div class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">나의 최종 점수</div>
+                <div id="student-final-score" class="text-5xl font-black text-emerald-600 mb-2">100점</div>
+                <div id="student-score-feedback" class="text-xs text-slate-600 font-semibold bg-emerald-50 py-2 px-3 rounded-xl border border-emerald-100 inline-block">
+                    최고입니다! 모든 개념을 완벽히 이해했습니다.
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <button onclick="restartStudentQuiz()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>다시 풀어보기</span>
+                </button>
+                <button onclick="switchToTeacherDashboard()" class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition text-sm">
+                    교사 대시보드 보기
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. TEACHER LIVE DASHBOARD SCREEN -->
+        <div id="screen-teacher-dashboard" class="hidden space-y-6">
+            <!-- Dashboard Banner & Controls -->
+            <div class="bg-white rounded-3xl shadow-lg p-6 border border-emerald-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div class="flex items-center space-x-3 mb-1">
+                        <span class="bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold flex items-center space-x-1">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>실시간 수집 중</span>
+                        </span>
+                        <h2 class="text-xl font-extrabold text-slate-800">교사 실시간 대시보드</h2>
+                    </div>
+                    <p class="text-xs text-slate-500">학생들의 퀴즈 참여 현황 및 점수 분포를 모니터링합니다.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="resetClassData()" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl border border-rose-200 transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>참여 기록 초기화</span>
+                    </button>
+                    <button onclick="openQrModal()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow">
+                        <i class="fa-solid fa-qrcode"></i>
+                        <span>학생 접속 QR 화면</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Class Stats Cards Summary -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="text-slate-400 text-xs font-bold mb-1">총 참여 학생</div>
+                    <div id="stat-total-students" class="text-3xl font-black text-slate-800">0명</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="text-slate-400 text-xs font-bold mb-1">완료 인원</div>
+                    <div id="stat-completed-students" class="text-3xl font-black text-emerald-600">0명</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="text-slate-400 text-xs font-bold mb-1">학급 평균 점수</div>
+                    <div id="stat-avg-score" class="text-3xl font-black text-amber-500">0점</div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="text-slate-400 text-xs font-bold mb-1">평균 진행률</div>
+                    <div id="stat-avg-progress" class="text-3xl font-black text-blue-600">0%</div>
+                </div>
+            </div>
+
+            <!-- Live Student Roster / Status Table -->
+            <div class="bg-white rounded-3xl shadow-lg border border-slate-100 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                    <h3 class="font-bold text-slate-800 text-base flex items-center space-x-2">
+                        <i class="fa-solid fa-users text-emerald-600"></i>
+                        <span>학생별 제출 현황</span>
+                    </h3>
+                    <span id="last-updated-tag" class="text-xs text-slate-400">실시간 연동 중</span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                            <tr>
+                                <th class="px-6 py-3">학생 이름</th>
+                                <th class="px-6 py-3">진행 상황</th>
+                                <th class="px-6 py-3">현재 점수</th>
+                                <th class="px-6 py-3">상태</th>
+                                <th class="px-6 py-3">최근 제출 시간</th>
+                            </tr>
+                        </thead>
+                        <tbody id="student-roster-table" class="divide-y divide-slate-100 text-slate-700">
+                            <tr>
+                                <td colspan="5" class="px-6 py-8 text-center text-slate-400">
+                                    <i class="fa-solid fa-spinner fa-spin text-2xl mb-2 block"></i>
+                                    학생들의 접속 상태를 확인하고 있습니다...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">
+        <p>적정 기술과 사회 발전 교육용 Quiz & Dashboard ⓒ 2026</p>
+    </footer>
+
+    <!-- Role Modal -->
+    <div id="role-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <h3 class="font-bold text-lg text-slate-800 mb-2">모드 선택</h3>
+            <p class="text-xs text-slate-500 mb-6">사용자 역할을 선택해 주세요.</p>
+            <div class="space-y-3">
+                <button onclick="switchRole('student')" class="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-user-graduate"></i>
+                    <span>학생 모드 (퀴즈 풀기)</span>
+                </button>
+                <button onclick="switchRole('teacher')" class="w-full py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow transition flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <span>교사 모드 (실시간 대시보드)</span>
+                </button>
+            </div>
+            <button onclick="closeRoleModal()" class="mt-4 text-slate-400 hover:text-slate-600 text-xs">닫기</button>
+        </div>
+    </div>
+
+    <!-- QR Modal -->
+    <div id="qr-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-extrabold text-lg text-slate-800">모바일 접속 QR</h3>
+                <button onclick="closeQrModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">학생들이 스마트폰이나 태블릿으로 아래 QR을 스캔하여 퀴즈에 참여하게 하세요.</p>
+            <div class="flex justify-center p-4 bg-slate-50 rounded-2xl border border-slate-100 mb-4">
+                <div id="qrcode"></div>
+            </div>
+            <button onclick="closeQrModal()" class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl transition">
+                확인 / 닫기
+            </button>
+        </div>
+    </div>
+
+    <!-- Web Audio API Synthesizer (Upbeat Background Music & Sound Effects) -->
+    <script>
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.bgmPlaying = false;
+                this.timer = null;
+                this.step = 0;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            // Upbeat Chiptune Pitch Sequence (C-Major Melodic pattern)
+            playBGMStep() {
+                if (!this.bgmPlaying || !this.ctx) return;
+
+                const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23, 440.00, 349.23];
+                const freq = notes[this.step % notes.length];
+                this.step++;
+
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+
+                    gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.25);
+                } catch (e) {}
+
+                this.timer = setTimeout(() => this.playBGMStep(), 280);
+            }
+
+            startBGM() {
+                this.init();
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+                if (!this.bgmPlaying) {
+                    this.bgmPlaying = true;
+                    this.playBGMStep();
+                }
+            }
+
+            stopBGM() {
+                this.bgmPlaying = false;
+                if (this.timer) clearTimeout(this.timer);
+            }
+
+            playCorrectSFX() {
+                this.init();
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, this.ctx.currentTime); // C5
+                    osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.2); // A5
+
+                    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.3);
+                } catch (e) {}
+            }
+
+            playWrongSFX() {
+                this.init();
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, this.ctx.currentTime); // A3
+                    osc.frequency.exponentialRampToValueAtTime(130, this.ctx.currentTime + 0.3); // C3
+
+                    gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.3);
+                } catch (e) {}
+            }
+        }
+
+        const soundEngine = new SoundEngine();
+        let bgmEnabled = false;
+
+        function toggleBGM() {
+            bgmEnabled = !bgmEnabled;
+            const btnLabel = document.getElementById('bgm-label');
+            const btnIcon = document.getElementById('bgm-icon');
+
+            if (bgmEnabled) {
+                soundEngine.startBGM();
+                btnLabel.innerText = "배경음악 ON";
+                btnIcon.className = "fa-solid fa-music text-amber-300";
+            } else {
+                soundEngine.stopBGM();
+                btnLabel.innerText = "배경음악 OFF";
+                btnIcon.className = "fa-solid fa-volume-xmark text-slate-300";
+            }
+        }
+    </script>
+
+    <!-- App Logic & Firebase Integration Script -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { getFirestore, collection, doc, setDoc, onSnapshot, query, deleteDoc, getDocs } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+        // Firebase Configuration setup
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : { apiKey: "demo", authDomain: "demo.firebaseapp.com", projectId: "demo-app" };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'appropriate-tech-quiz';
+
+        let currentUser = null;
+        let currentStudentName = "";
+        let currentQuestionIndex = 0;
+        let currentScore = 0;
+        let isAnswerSubmitted = false;
+
+        // Quiz Data Bank (Structured based on user provided course material)
+        const quizData = [
+            {
+                question: "1. 다음 중 '적정 기술(Appropriate Technology)'에 대한 설명으로 가장 올바르지 **않은** 것은?",
+                options: [
+                    "지역 사회의 문화, 경제, 환경을 고려하여 문제를 해결하는 기술이다.",
+                    "해당 지역 현지 주민들의 삶의 질 향상과 지속가능한 발전을 돕는다.",
+                    "고가의 첨단 기술을 적극 도입하여 최대 생산 성능을 내는 데 주목적을 둔다.",
+                    "현지에서 지속적인 생산과 소비를 할 수 있도록 개발·적용된다."
+                ],
+                answer: 2,
+                explanation: "적정 기술은 최고 성능의 첨단 기술보다는 현지의 문화·경제·환경에 맞춰 주민들이 자립적으로 지속가능하게 사용할 수 있도록 돕는 기술입니다."
+            },
+            {
+                question: "2. 적정 기술이 갖추어야 할 8가지 조건에 해당하지 **않는** 것은?",
+                options: [
+                    "적은 비용으로 쉽게 만들 수 있어야 한다.",
+                    "특허료나 수입 관세 등을 포함시켜 기술의 독점적 가치를 보장해야 한다.",
+                    "사용법이 간단하고 특정 고급 지식이 없어도 이용할 수 있어야 한다.",
+                    "재생 가능한 에너지 자원을 활용해야 한다."
+                ],
+                answer: 1,
+                explanation: "적정 기술은 누구나 저렴하게 이용하고 보급할 수 있어야 하므로 특허, 수입 관세 등이 포함되지 않아야 합니다."
+            },
+            {
+                question: "3. [사례 연결] 깨끗한 물을 구하기 어려운 오지에서 물을 직접 빨아들여 마실 수 있는 '개인 휴대용 정수기'는?",
+                options: [
+                    "큐드럼 (Q-Drum)",
+                    "라이프스트로 (Lifestraw)",
+                    "기라도라 (GiraDora)",
+                    "폴드 스코프 (Fold Scope)"
+                ],
+                answer: 1,
+                explanation: "라이프스트로(Lifestraw)는 오염된 물을 바로 정수해 마실 수 있는 휴대용 정수 빨대입니다."
+            },
+            {
+                question: "4. [사례 연결] 무거운 물을 먼 거리까지 어린이나 여성도 쉽게 굴려서 운반할 수 있는 '드럼형 물통'의 이름은?",
+                options: [
+                    "큐드럼 (Q-Drum)",
+                    "소켓 (Soccket)",
+                    "머니메이커 펌프 (Money Maker Pump)",
+                    "그래비티 라이트 (Gravity Light)"
+                ],
+                answer: 0,
+                explanation: "큐드럼(Q-Drum)은 도넛 모양의 원통형 구조로 되어 있어 힘들게 들지 않고 줄을 매어 굴려 물을 쉽게 운반합니다."
+            },
+            {
+                question: "5. [O/X 퀴즈] '소켓(Soccket)'은 발로 차며 놀 때 발생하는 운동 에너지를 전기로 변환·저장하는 축구공 형태의 장치이다.",
+                options: [
+                    "O (맞다)",
+                    "X (틀리다)"
+                ],
+                answer: 0,
+                explanation: "정답은 O입니다! 낮 동안 축구공을 차고 놀면 전기가 충전되어 밤에 LED 등 전원을 공급할 수 있습니다."
+            },
+            {
+                question: "6. 다음 적정 기술 제품과 기술적 원리의 연결이 **잘못된** 것은?",
+                options: [
+                    "그래비티 라이트 - 중력에 의해 물건이 떨어지는 힘으로 모터를 돌려 LED 작동",
+                    "머니메이커 펌프 - 페달을 밟는 힘으로 지하수를 끌어올리는 수동 양수기",
+                    "리터 오브 라이트 - 페트병과 물을 활용해 햇빛을 확산시켜 실내를 밝히는 전구",
+                    "기라도라 - 태양열을 응축하여 음식을 조리하는 수동 조리기구"
+                ],
+                answer: 3,
+                explanation: "기라도라(GiraDora)는 '페달을 밟으면 빨래가 되는 수동 세탁기'입니다. 태양열로 음식을 조리하는 것은 '솔라 그릴'입니다."
+            },
+            {
+                question: "7. 종이를 접어서 만들 수 있으며, 매우 저렴한 비용으로 아이들에게 과학 관찰 기회를 제공하는 적정 기술 도구는?",
+                options: [
+                    "폴드 스코프 (Fold Scope)",
+                    "리터 오브 라이트 (Liter of Light)",
+                    "솔라 그릴 (Solar Grills)",
+                    "소켓 (Soccket)"
+                ],
+                answer: 0,
+                explanation: "폴드 스코프(Fold Scope)는 종이로 접어 만드는超저렴 현미경입니다."
+            },
+            {
+                question: "8. 적정 기술의 조건 중 활용할 에너지 자원으로 가장 권장되는 것은 무엇인가요?",
+                options: [
+                    "석유 및 석탄 등 화석 에너지",
+                    "재생 가능한 에너지 자원",
+                    "고비용 수입 원자력 에너지",
+                    "특정한 대형 발전소 전력망"
+                ],
+                answer: 1,
+                explanation: "환경오염을 줄이고 현지에서 지속 수급 가능한 '재생 가능한 에너지 자원'을 활용하는 것이 적정 기술의 핵심 조건입니다."
+            },
+            {
+                question: "9. 다음 중 '적정 기술이 지니는 사회적 역할'로 보기 **어려운** 것은?",
+                options: [
+                    "지속가능한 발전을 위한 기회를 제공한다.",
+                    "경제적인 효과를 얻고 지식과 기술의 전파를 촉진한다.",
+                    "지역 사회와 국가 발전에 이바지한다.",
+                    "선진국의 첨단 특허 기술 독점을 강화한다."
+                ],
+                answer: 3,
+                explanation: "적정 기술은 기술 독점이 아닌, 지식과 기술의 보급 및 전달을 촉진하여 지역 사회 전반의 자립을 이끌어냅니다."
+            },
+            {
+                question: "10. 적정 기술의 조건으로 옳은 항목을 모두 고른 학생은?<br><div class='bg-slate-100 p-3 rounded-xl mt-2 text-xs font-normal text-slate-700'><b>민수:</b> 현지의 재료와 노동력을 활용해야 해.<br><b>지우:</b> 누구나 이해할 수 있고 상황에 맞춰 변화가 가능해야 해.<br><b>유진:</b> 사람들의 협동을 이끌어내야 해.</div>",
+                options: [
+                    "민수",
+                    "민수, 지우",
+                    "지우, 유진",
+                    "민수, 지우, 유진 모두"
+                ],
+                answer: 3,
+                explanation: "세 학생 모두 적정 기술의 중요 조건을 정확히 말하고 있습니다."
+            }
+        ];
+
+        // 1. Initialize Authentication (RULE 3)
+        async function initAppAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth initialization error:", err);
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                // Listen to live data if in Teacher Dashboard
+                subscribeToTeacherDashboard();
+            }
+        });
+
+        initAppAuth();
+
+        // Screen Navigation Helper
+        function showScreen(screenId) {
+            const screens = [
+                'screen-student-welcome', 
+                'screen-student-quiz', 
+                'screen-student-finish', 
+                'screen-teacher-dashboard'
+            ];
+            screens.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+
+        // Student Quiz Start Logic
+        window.startStudentQuiz = function() {
+            const nameInput = document.getElementById('student-name-input').value.trim();
+            if (!nameInput) {
+                alert("학생 이름을 입력해 주세요!");
+                return;
+            }
+            currentStudentName = nameInput;
+            currentQuestionIndex = 0;
+            currentScore = 0;
+            document.getElementById('display-student-name').innerText = currentStudentName;
+
+            showScreen('screen-student-quiz');
+            renderQuestion();
+            updateStudentProgressInFirestore();
+        };
+
+        // Render Question
+        function renderQuestion() {
+            const q = quizData[currentQuestionIndex];
+            isAnswerSubmitted = false;
+
+            document.getElementById('quiz-question-counter').innerText = `문제 ${currentQuestionIndex + 1} / ${quizData.length}`;
+            document.getElementById('quiz-score-tracker').innerText = `${currentScore}점`;
+            document.getElementById('quiz-progress-bar').style.width = `${((currentQuestionIndex) / quizData.length) * 100}%`;
+
+            document.getElementById('quiz-question-text').innerHTML = q.question;
+            const container = document.getElementById('quiz-options-container');
+            container.innerHTML = '';
+
+            document.getElementById('quiz-explanation-box').classList.add('hidden');
+            document.getElementById('quiz-next-btn').classList.add('hidden');
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-slate-100 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 transition flex items-start space-x-3 text-slate-700 font-semibold shadow-sm";
+                btn.onclick = () => handleSelectOption(idx);
+                btn.innerHTML = `
+                    <span class="w-7 h-7 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                    <span class="flex-grow text-sm sm:text-base leading-relaxed">${opt}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        // Option Selection Handler
+        function handleSelectOption(selectedIndex) {
+            if (isAnswerSubmitted) return;
+            isAnswerSubmitted = true;
+
+            const q = quizData[currentQuestionIndex];
+            const buttons = document.querySelectorAll('.quiz-opt-btn');
+            const isCorrect = (selectedIndex === q.answer);
+
+            if (isCorrect) {
+                currentScore += 10;
+                soundEngine.playCorrectSFX();
+                buttons[selectedIndex].className = "quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-100 text-emerald-900 font-bold flex items-start space-x-3 shadow-md";
+                showExplanationBox(true, "⭕ 정답입니다!", q.explanation);
+            } else {
+                soundEngine.playWrongSFX();
+                buttons[selectedIndex].className = "quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-rose-400 bg-rose-100 text-rose-900 font-bold flex items-start space-x-3 shadow-sm";
+                buttons[q.answer].className = "quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-emerald-400 bg-emerald-50 text-emerald-800 font-bold flex items-start space-x-3";
+                showExplanationBox(false, "❌ 오답입니다.", q.explanation);
+            }
+
+            document.getElementById('quiz-score-tracker').innerText = `${currentScore}점`;
+            document.getElementById('quiz-next-btn').classList.remove('hidden');
+
+            updateStudentProgressInFirestore();
+        }
+
+        function showExplanationBox(isCorrect, title, expText) {
+            const box = document.getElementById('quiz-explanation-box');
+            const badge = document.getElementById('quiz-result-badge');
+            const text = document.getElementById('quiz-explanation-text');
+
+            box.classList.remove('hidden');
+            if (isCorrect) {
+                box.className = "mt-6 p-5 rounded-2xl bg-emerald-50 border border-emerald-200";
+                badge.className = "font-extrabold text-base text-emerald-700 mb-1 flex items-center space-x-2";
+            } else {
+                box.className = "mt-6 p-5 rounded-2xl bg-rose-50 border border-rose-200";
+                badge.className = "font-extrabold text-base text-rose-700 mb-1 flex items-center space-x-2";
+            }
+            badge.innerText = title;
+            text.innerText = expText;
+        }
+
+        window.goToNextQuestion = function() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < quizData.length) {
+                renderQuestion();
+            } else {
+                finishQuiz();
+            }
+        };
+
+        function finishQuiz() {
+            showScreen('screen-student-finish');
+            document.getElementById('student-final-score').innerText = `${currentScore}점`;
+
+            const feedback = document.getElementById('student-score-feedback');
+            if (currentScore === 100) {
+                feedback.innerText = "🎉 축하합니다! 적정 기술의 모든 개념을 파악했습니다.";
+                confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+            } else if (currentScore >= 70) {
+                feedback.innerText = "👏 훌륭한 성적입니다! 적정 기술에 대해 잘 이해하고 있어요.";
+            } else {
+                feedback.innerText = "💪 수고하셨습니다! 오답을 복습하면 더 완벽해질 수 있어요.";
+            }
+
+            updateStudentProgressInFirestore(true);
+        }
+
+        window.restartStudentQuiz = function() {
+            currentQuestionIndex = 0;
+            currentScore = 0;
+            showScreen('screen-student-welcome');
+        };
+
+        // Firestore Update Function (Strict RULE 1 Path)
+        async function updateStudentProgressInFirestore(isFinished = false) {
+            if (!currentUser || !currentStudentName) return;
+
+            // Strict collection path: /artifacts/{appId}/public/data/quiz_submissions
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'quiz_submissions', currentUser.uid);
+
+            const data = {
+                uid: currentUser.uid,
+                studentName: currentStudentName,
+                score: currentScore,
+                currentQuestion: currentQuestionIndex + 1,
+                totalQuestions: quizData.length,
+                progressPercentage: Math.round(((currentQuestionIndex + (isFinished ? 1 : 0)) / quizData.length) * 100),
+                isCompleted: isFinished,
+                updatedAt: new Date().toISOString()
+            };
+
+            try {
+                await setDoc(docRef, data, { merge: true });
+            } catch (err) {
+                console.error("Firestore sync error:", err);
+            }
+        }
+
+        // Live Teacher Dashboard Firestore Subscription (RULE 2 & 3)
+        let unsubscribeDashboard = null;
+
+        function subscribeToTeacherDashboard() {
+            if (!currentUser) return;
+            if (unsubscribeDashboard) unsubscribeDashboard();
+
+            // Strict collection path: /artifacts/{appId}/public/data/quiz_submissions
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'quiz_submissions');
+
+            unsubscribeDashboard = onSnapshot(colRef, (snapshot) => {
+                const students = [];
+                snapshot.forEach(doc => {
+                    students.push(doc.data());
+                });
+
+                renderDashboardStats(students);
+            }, (error) => {
+                console.error("Dashboard subscription error:", error);
+            });
+        }
+
+        function renderDashboardStats(students) {
+            const tableBody = document.getElementById('student-roster-table');
+            if (!tableBody) return;
+
+            document.getElementById('stat-total-students').innerText = `${students.length}명`;
+
+            if (students.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="px-6 py-8 text-center text-slate-400">
+                            아직 참여 중인 학생이 없습니다. QR 코드를 통해 학생 접속을 유도하세요.
+                        </td>
+                    </tr>
+                `;
+                document.getElementById('stat-completed-students').innerText = '0명';
+                document.getElementById('stat-avg-score').innerText = '0점';
+                document.getElementById('stat-avg-progress').innerText = '0%';
+                return;
+            }
+
+            let totalScore = 0;
+            let totalProgress = 0;
+            let completedCount = 0;
+
+            tableBody.innerHTML = '';
+
+            // Sort students in memory (No complex firestore query per RULE 2)
+            students.sort((a, b) => b.score - a.score);
+
+            students.forEach(st => {
+                totalScore += (st.score || 0);
+                totalProgress += (st.progressPercentage || 0);
+                if (st.isCompleted) completedCount++;
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                
+                const timeString = st.updatedAt ? new Date(st.updatedAt).toLocaleTimeString('ko-KR') : '-';
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4 font-bold text-slate-800 flex items-center space-x-2">
+                        <i class="fa-solid fa-user-graduate text-emerald-500"></i>
+                        <span>${st.studentName || '익명 학생'}</span>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-24 bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                                <div class="bg-emerald-500 h-full" style="width: ${st.progressPercentage || 0}%"></div>
+                            </div>
+                            <span class="text-xs font-semibold text-slate-500">${st.progressPercentage || 0}%</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 font-black text-emerald-600">${st.score || 0}점</td>
+                    <td class="px-6 py-4">
+                        ${st.isCompleted 
+                            ? `<span class="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full text-xs font-bold">완료</span>`
+                            : `<span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full text-xs font-bold animate-pulse">진행 중 (${st.currentQuestion}/${st.totalQuestions})</span>`
+                        }
+                    </td>
+                    <td class="px-6 py-4 text-xs text-slate-400">${timeString}</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            document.getElementById('stat-completed-students').innerText = `${completedCount}명`;
+            document.getElementById('stat-avg-score').innerText = `${Math.round(totalScore / students.length)}점`;
+            document.getElementById('stat-avg-progress').innerText = `${Math.round(totalProgress / students.length)}%`;
+            document.getElementById('last-updated-tag').innerText = `최근 갱신: ${new Date().toLocaleTimeString('ko-KR')}`;
+        }
+
+        window.resetClassData = async function() {
+            if (!confirm("전체 학생의 참여 기록을 삭제하고 대시보드를 초기화하시겠습니까?")) return;
+
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'quiz_submissions');
+            try {
+                const snapshot = await getDocs(colRef);
+                const deletePromises = snapshot.docs.map(docSnap => deleteDoc(docSnap.ref));
+                await Promise.all(deletePromises);
+                alert("참여 기록이 초기화되었습니다.");
+            } catch (err) {
+                console.error("Reset error:", err);
+                alert("초기화 중 오류가 발생했습니다.");
+            }
+        };
+
+        // Role Switcher UI
+        window.openRoleModal = function() {
+            document.getElementById('role-modal').classList.remove('hidden');
+        };
+        window.closeRoleModal = function() {
+            document.getElementById('role-modal').classList.add('hidden');
+        };
+
+        window.switchRole = function(role) {
+            closeRoleModal();
+            const tag = document.getElementById('current-role-tag');
+            if (role === 'teacher') {
+                tag.innerText = "교사 대시보드";
+                showScreen('screen-teacher-dashboard');
+                subscribeToTeacherDashboard();
+            } else {
+                tag.innerText = "학생 모드";
+                showScreen('screen-student-welcome');
+            }
+        };
+
+        window.switchToTeacherDashboard = function() {
+            switchRole('teacher');
+        };
+
+        // QR Code Modal Global Logic
+        let qrObj = null;
+        window.openQrModal = function() {
+            document.getElementById('qr-modal').classList.remove('hidden');
+            const qrContainer = document.getElementById('qrcode');
+            if (!qrObj) {
+                qrContainer.innerHTML = '';
+                qrObj = new QRCode(qrContainer, {
+                    text: window.location.href,
+                    width: 180,
+                    height: 180,
+                    colorDark : "#059669",
+                    colorLight : "#ffffff",
+                    correctLevel : QRCode.CorrectLevel.H
+                });
+            }
+        };
+        window.closeQrModal = function() {
+            document.getElementById('qr-modal').classList.hidden = true;
+            document.getElementById('qr-modal').classList.add('hidden');
+        };
+    </script>
+</body>
+</html>
